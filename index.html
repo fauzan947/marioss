@@ -1,0 +1,911 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>Web Game Adventure</title>
+    
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self' data: gap: https://ssl.gstatic.com 'unsafe-eval'; style-src 'self' 'unsafe-inline'; media-src 'self' https://cdn.yupra.my.id; img-src 'self' data: https://cdn.yupra.my.id https://pagead2.googlesyndication.com; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://www.gstatic.com https://pagead2.googlesyndication.com https://partner.googleadservices.com; frame-src 'self' https://googleads.g.doubleclick.net https://tpc.googlesyndication.com; connect-src 'self' https://*.firebaseio.com wss://*.firebaseio.com;">
+
+    <script src="cordova.js"></script> 
+    
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-database.js"></script>
+    
+    <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-6721510479342621" crossorigin="anonymous"></script>
+
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body { background-color: #0f0f1a; color: #fff; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 100vh; overflow: hidden; user-select: none; -webkit-user-select: none; }
+
+        #loading-screen { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: #000; z-index: 100; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+        #loading-img { width: 150px; height: 150px; }
+        #btn-skip { position: absolute; top: 20px; left: 20px; padding: 10px 20px; background: #ff5500; border: none; color: white; cursor: pointer; border-radius: 5px; font-weight: bold; }
+
+        #game-container { position: relative; width: 95%; max-width: 800px; height: 60vh; border: 2px solid #00ffcc; box-shadow: 0 0 15px #00ffcc; border-radius: 10px; overflow: hidden; background-color: #000; }
+        #background { position: absolute; top: 0; left: 0; width: 100%; height: 100%; background-image: url('https://cdn.yupra.my.id/yp/6kinl246.jpg'); background-size: cover; background-repeat: repeat-x; background-position: 0 0; z-index: 1; }
+        #character { position: absolute; bottom: 15%; left: 15%; height: 100px; width: auto; filter: drop-shadow(0 0 5px rgba(0, 255, 204, 0.5)); z-index: 3; transition: bottom 0.05s linear, transform 0.2s ease; }
+        
+        .attack-anim { transform: scale(1.05) translateX(10px); filter: drop-shadow(0 0 15px #ff9900) !important; transition: transform 0.1s ease-out, filter 0.1s ease-out; }
+        .dead-anim { animation: charDie 1s forwards ease-in-out; }
+        @keyframes charDie { 0% { filter: drop-shadow(0 0 20px #ff0000) brightness(1.5); transform: scale(1) rotate(0deg); } 30% { transform: scale(1.2) rotate(-20deg) translateY(-20px); filter: drop-shadow(0 0 30px #ff0000) brightness(2); } 100% { transform: scale(0) rotate(-90deg) translateY(50px); opacity: 0; } }
+
+        .fireball { position: absolute; width: 40px; height: 40px; background-image: url('https://cdn.yupra.my.id/yp/3kjw0a1j.png'); background-size: contain; background-repeat: no-repeat; z-index: 3; opacity: 1; transition: opacity 0.1s; }
+        .explosion { position: absolute; width: 60px; height: 60px; background: radial-gradient(circle, #ffeb3b 10%, #ff5722 50%, transparent 80%); border-radius: 50%; z-index: 4; animation: explodeAnim 0.3s ease-out forwards; pointer-events: none; mix-blend-mode: screen; }
+        @keyframes explodeAnim { 0% { transform: scale(0.2); opacity: 1; } 50% { transform: scale(1.2); opacity: 0.8; } 100% { transform: scale(2); opacity: 0; } }
+
+        .coin { position: absolute; width: 40px; height: 40px; background-image: url('https://cdn.yupra.my.id/yp/v4maqo8r.png'); background-size: contain; background-repeat: no-repeat; z-index: 2; transition: transform 0.2s; }
+        .coin-collected { animation: collectAnim 0.3s forwards; }
+        @keyframes collectAnim { 0% { transform: scale(1); opacity: 1; } 100% { transform: scale(2); opacity: 0; } }
+
+        #obstacle { position: absolute; bottom: 15%; right: -100px; height: 70px; width: auto; z-index: 2; filter: drop-shadow(0 0 5px rgba(255, 0, 85, 0.5)); transition: opacity 0.1s ease-out; }
+        
+        #win-item { position: absolute; bottom: 15%; right: -150px; height: 90px; width: auto; z-index: 3; display: none; filter: drop-shadow(0 0 15px #00ffcc); transition: opacity 0.1s ease-out; }
+        
+        #win-screen { position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; background: rgba(0, 0, 0, 0.85); display: none; flex-direction: column; align-items: center; justify-content: center; z-index: 60; backdrop-filter: blur(5px); }
+
+        #main-menu { position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; background-image: url('https://cdn.yupra.my.id/yp/7i4bwrsh.png'); background-size: cover; background-repeat: no-repeat; background-position: top center; display: flex; flex-direction: column; align-items: center; justify-content: center; z-index: 50; backdrop-filter: blur(4px); }
+        
+        #title-img { width: 400px; margin-bottom: 30px; margin-top: -250px; }
+        #btn-start { width: 250px; margin-top: -20px; cursor: pointer; transition: transform 0.2s; }
+        #btn-start:active { transform: scale(0.95); }
+        
+        #ui-layer { position: absolute; top: 20px; left: 20px; z-index: 5; display: none; }
+        #score-display { font-size: 24px; font-weight: bold; color: #fff; text-shadow: 0 0 8px #00ffcc; }
+        #hearts { display: flex; gap: 5px; margin-top: 5px; }
+        .heart { font-size: 20px; color: #ff0055; text-shadow: 0 0 5px #ff0055; }
+
+        #controls { display: none; gap: 10px; margin-top: 30px; width: 95%; max-width: 600px; justify-content: center; flex-wrap: wrap; }
+        .btn { padding: 15px 15px; font-size: 16px; font-weight: bold; color: #0f0f1a; border: none; border-radius: 8px; cursor: pointer; touch-action: manipulation; flex: 1; min-width: 120px; transition: padding 0.2s, font-size 0.2s; }
+        #btn-kiri { background-color: #ffcc00; box-shadow: 0 4px #cc9900; }
+        #btn-kanan { background-color: #ffcc00; box-shadow: 0 4px #cc9900; }
+        #btn-serang { background-color: #ff5500; box-shadow: 0 4px #cc4400; color: white; }
+        #btn-lompat { background-color: #00e6ff; box-shadow: 0 4px #00b2c7; }
+        
+        .credit-wrapper { width: 100%; margin-top: 30px; margin-bottom: 15px; display: flex; justify-content: center; align-items: center; }
+        .credit-text { font-family: monospace; color: #00ffcc; font-size: 14px; font-weight: bold; letter-spacing: 2px; }
+
+        #btn-settings { position: absolute; top: 20px; left: 20px; z-index: 55; width: 45px; height: 45px; cursor: pointer; transition: transform 0.2s; filter: drop-shadow(0 0 5px #00ffcc); }
+        #btn-settings:active { transform: scale(0.9); }
+
+        #settings-screen { position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; background: rgba(0, 0, 0, 0.85); display: none; flex-direction: column; align-items: center; justify-content: center; z-index: 70; backdrop-filter: blur(5px); }
+        .settings-box { background: #141426; border: 2px solid #00ffcc; padding: 25px; border-radius: 12px; width: 90%; max-width: 360px; max-height: 85vh; overflow-y: auto; box-shadow: 0 0 20px rgba(0, 255, 204, 0.3); }
+        .settings-box::-webkit-scrollbar { width: 6px; }
+        .settings-box::-webkit-scrollbar-thumb { background: #00ffcc; border-radius: 4px; }
+        .settings-title { color: #00ffcc; text-align: center; margin-bottom: 20px; font-size: 22px; text-shadow: 0 0 5px #00ffcc; }
+        .settings-group { margin-bottom: 15px; }
+        .settings-group label { display: block; margin-bottom: 5px; font-size: 14px; font-weight: bold; color: #fff; }
+        .settings-group input[type="range"] { width: 100%; accent-color: #00ffcc; cursor: pointer; }
+        .settings-group select { width: 100%; padding: 8px; background: #0f0f1a; color: white; border: 1px solid #00ffcc; border-radius: 6px; outline: none; cursor: pointer; }
+        #btn-save-settings { width: 100%; padding: 12px; background: #00ffcc; border: none; color: #0f0f1a; font-weight: bold; border-radius: 8px; cursor: pointer; font-size: 16px; margin-top: 10px; box-shadow: 0 4px #00b2c7; }
+        #btn-save-settings:active { transform: scale(0.98); }
+        #btn-reset-settings { width: 100%; padding: 10px; background: #ff3355; border: none; color: white; font-weight: bold; border-radius: 8px; cursor: pointer; font-size: 14px; margin-top: 8px; box-shadow: 0 4px #b3223b; }
+        #btn-reset-settings:active { transform: scale(0.98); }
+
+        #btn-chat-toggle { position: fixed; bottom: 20px; right: 20px; z-index: 55; background: #00ffcc; color: #0f0f1a; padding: 12px; border-radius: 50%; width: 50px; height: 50px; display: flex; align-items: center; justify-content: center; font-size: 24px; cursor: pointer; box-shadow: 0 0 12px #00ffcc; transition: transform 0.2s; }
+        #btn-chat-toggle:active { transform: scale(0.9); }
+        
+        #chat-box { position: fixed; top: 0; bottom: 0; left: 0; right: 0; width: 100%; height: 100%; background: #141426; display: none; flex-direction: column; z-index: 75; overflow: hidden; }
+        #chat-messages { flex: 1; padding: 15px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; font-size: 14px; }
+        #chat-messages::-webkit-scrollbar { width: 6px; }
+        #chat-messages::-webkit-scrollbar-thumb { background: #00ffcc; border-radius: 3px; }
+        .msg-bubble { background: #1d1d35; padding: 10px 14px; border-radius: 8px; border-left: 4px solid #00ffcc; animation: fadeIn 0.2s ease-out; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
+    </style>
+</head>
+<body>
+
+    <div id="loading-screen">
+        <button id="btn-skip">SKIP</button>
+        <img id="loading-img" src="https://cdn.yupra.my.id/yp/hytw2zfz.png" alt="Loading">
+        <p style="margin-top:20px;">Memuat Game...</p>
+    </div>
+
+    <div id="win-screen">
+        <h1 style="color:#00ffcc; text-shadow: 0 0 10px #00ffcc; margin-bottom:20px; font-size: 36px; text-align:center;">🏆 KAMU MENANG! 🏆</h1>
+        <p style="font-size:24px; color:white; margin-bottom:10px; font-weight:bold;">Skor Akhir: <span id="win-score">0</span></p>
+        <p style="font-size:24px; color:white; margin-bottom:30px; font-weight:bold;">Sisa Nyawa: <span id="win-lives" class="heart">❤️</span></p>
+        <button id="btn-restart-win" style="padding: 12px 30px; font-size: 18px; font-weight: bold; color: #0f0f1a; background-color:#00ffcc; box-shadow:0 4px #00b2c7; border: none; border-radius: 8px; cursor: pointer;">Main Lagi</button>
+        <button id="btn-menu-win" style="padding: 12px 30px; font-size: 18px; font-weight: bold; color: #0f0f1a; background-color:#ffcc00; box-shadow:0 4px #cc9900; border: none; border-radius: 8px; cursor: pointer; margin-top: 10px;">Menu Utama</button>
+    </div>
+
+    <div id="game-over-screen" style="position:fixed;top:0;left:0;width:100vw;height:100vh;background:rgba(0,0,0,.85);display:none;flex-direction:column;align-items:center;justify-content:center;z-index:61;">
+        <h1 style="color:#ff4444;margin-bottom:20px;">💀 GAME OVER 💀</h1>
+        <button id="btn-retry" style="padding:12px 30px;margin:10px;">Coba Lagi</button>
+        <button id="btn-menu-lose" style="padding:12px 30px;margin:10px;">Menu Utama</button>
+    </div>
+
+    <div id="settings-screen">
+        <div class="settings-box">
+            <h2 class="settings-title">⚙️ PENGATURAN GAME</h2>
+            
+            <div class="settings-group">
+                <label id="lbl-volume">🔊 Volume Game: 100%</label>
+                <input type="range" id="set-volume" min="0" max="1" step="0.1" value="1">
+            </div>
+            
+            <div class="settings-group">
+                <label id="lbl-lives">❤️ Jumlah Nyawa Maksimal:</label>
+                <select id="set-lives">
+                    <option value="1">1 Nyawa (Hardcore)</option>
+                    <option value="2">2 Nyawa</option>
+                    <option value="3" selected>3 Nyawa (Normal)</option>
+                    <option value="4">4 Nyawa</option>
+                    <option value="5">5 Nyawa (Mudah)</option>
+                </select>
+            </div>
+
+            <div class="settings-group">
+                <label id="lbl-player-speed">🏃 Kecepatan Karakter: Normal</label>
+                <input type="range" id="set-player-speed" min="5" max="13" step="1" value="8">
+            </div>
+            
+            <div class="settings-group">
+                <label id="lbl-speed">🏃 Kecepatan Awal Musuh: Normal</label>
+                <input type="range" id="set-speed" min="2" max="6" step="0.5" value="3.5">
+            </div>
+            
+            <div class="settings-group">
+                <label id="lbl-jump">🦘 Kekuatan Lompatan: Normal</label>
+                <input type="range" id="set-jump" min="5.5" max="9.5" step="0.5" value="7.5">
+            </div>
+
+            <div class="settings-group">
+                <label id="lbl-range">📏 Jarak Jangkauan Tembak: Normal</label>
+                <input type="range" id="set-range" min="150" max="450" step="50" value="300">
+            </div>
+
+            <div class="settings-group">
+                <label>🎮 Ukuran Tombol Kontrol:</label>
+                <select id="set-control-size">
+                    <option value="small">Kecil</option>
+                    <option value="normal" selected>Normal</option>
+                    <option value="large">Besar</option>
+                </select>
+            </div>
+
+            <div class="settings-group">
+                <label id="lbl-autofire">🔥 Mode Tembak:</label>
+                <select id="set-autofire">
+                    <option value="off" selected>Manual (Tekan Tombol)</option>
+                    <option value="on">Otomatis (Auto-Fire)</option>
+                </select>
+            </div>
+
+            <div class="settings-group">
+                <label id="lbl-glow">✨ Efek Neon Glow:</label>
+                <select id="set-glow">
+                    <option value="on" selected>Aktif (Cyberpunk Style)</option>
+                    <option value="off">Nonaktif (Hemat Baterai)</option>
+                </select>
+            </div>
+            
+            <button id="btn-save-settings">Simpan & Tutup</button>
+            <button id="btn-reset-settings">Reset ke Default</button>
+        </div>
+    </div>
+
+    <div id="game-container">
+        <div id="ui-layer">
+            <div id="score-display">Lompat: <span id="jump-counter">0</span>/20 | Skor: <span id="score">0</span></div>
+            <div id="hearts"><span class="heart">❤️</span><span class="heart">❤️</span><span class="heart">❤️</span></div>
+        </div>
+        <div id="background"></div>
+        <img id="character" src="https://cdn.yupra.my.id/yp/6gj1u72q.png" alt="Karakter">
+        <img id="obstacle" src="https://cdn.yupra.my.id/yp/pqljhvf1.png" alt="Larva">
+        <img id="win-item" src="https://cdn.yupra.my.id/yp/8otz4t2l.png" alt="Win Item">
+        
+        <div id="main-menu">
+            <img id="btn-settings" src="https://cdn.yupra.my.id/yp/7x21v5yj.png" alt="Pengaturan" title="Pengaturan">
+            <img id="title-img" src="https://cdn.yupra.my.id/yp/kj7fg07a.png" alt="Judul Game">
+            <img id="btn-start" src="https://cdn.yupra.my.id/yp/89mjucsp.png" alt="Mulai Game">
+        </div>
+    </div>
+
+    <div id="controls">
+        <button id="btn-kiri" class="btn">⬅️ Kiri</button>
+        <button id="btn-kanan" class="btn">Kanan ➡️</button>
+        <button id="btn-serang" class="btn">Tembak 🔥</button>
+        <button id="btn-lompat" class="btn">Lompat ⬆️</button>
+    </div>
+
+    <div class="credit-wrapper">
+        <div class="credit-text">PENGEMBANG FAUZAN</div>
+    </div>
+
+    <div style="width: 100%; display: flex; justify-content: center; z-index: 50; padding: 10px 0;">
+        <ins class="adsbygoogle"
+             style="display:inline-block;width:320px;height:50px"
+             data-ad-client="ca-pub-6721510479342621"
+             data-ad-slot="3677539058"></ins>
+        <script>
+             (adsbygoogle = window.adsbygoogle || []).push({});
+        </script>
+    </div>
+
+    <div id="btn-chat-toggle">💬</div>
+    <div id="chat-box">
+        <div style="background: #0f0f1a; padding: 15px; border-bottom: 1px solid #00ffcc; font-weight: bold; color: #00ffcc; text-align: center; display: flex; justify-content: space-between; align-items: center; font-size: 16px;">
+            <span>🌐 CHAT GLOBAL <span id="online-indicator" style="color: #ffcc00; font-size: 12px; margin-left: 5px; text-shadow: 0 0 5px #ffcc00;">(0 Online)</span></span>
+            <span id="close-chat" style="cursor:pointer; color: #ff3355; font-weight: bold; padding: 0 10px; font-size: 20px;">✕</span>
+        </div>
+        <div style="padding: 10px; border-bottom: 1px solid #222; display: flex; gap: 5px; background: #1a1a30;">
+            <input type="text" id="chat-username" placeholder="Nama kamu..." style="width: 100%; max-width: 250px; padding: 8px; background: #0f0f1a; color: white; border: 1px solid #00ffcc; border-radius: 4px; font-size: 13px; outline: none;">
+        </div>
+        <div id="chat-messages"></div>
+        <div style="padding: 15px 15px calc(15px + env(safe-area-inset-bottom)); padding-bottom: 32px; border-top: 1px solid #222; display: flex; gap: 10px; background: #1a1a30;">
+            <input type="text" id="chat-input" placeholder="Ketik pesan..." style="flex: 1; padding: 12px; background: #0f0f1a; color: white; border: 1px solid #00ffcc; border-radius: 6px; outline: none; font-size: 14px;">
+            <button id="btn-send-chat" style="padding: 12px 20px; background: #00ffcc; border: none; color: #0f0f1a; font-weight: bold; border-radius: 6px; cursor: pointer; font-size: 14px;">Kirim</button>
+        </div>
+    </div>
+
+    <script>
+        // Inisialisasi Firebase Realtime Database
+        const firebaseConfig = {
+            databaseURL: "https://test-on-device-44ea5-default-rtdb.firebaseio.com"
+        };
+        firebase.initializeApp(firebaseConfig);
+        const chatDb = firebase.database().ref("global_chat");
+
+        // Sistem Realtime Presence (Indikator Hitung Online)
+        const onlineRef = firebase.database().ref("online_users");
+        const myPresenceRef = onlineRef.push();
+        const onlineIndicator = document.getElementById('online-indicator');
+
+        // INTEGRASI CORDOVA LIFECYCLE
+        document.addEventListener('deviceready', onDeviceReady, false);
+
+        function onDeviceReady() {
+            console.log("Cordova siap digunakan!");
+            
+            // Pasang pendengar tombol back Android
+            document.addEventListener('backbutton', onBackButton, false);
+
+            // Jalankan system database hanya saat aplikasi/perangkat siap
+            firebase.database().ref(".info/connected").on("value", (snapshot) => {
+                if (snapshot.val() === true) {
+                    myPresenceRef.set(true);
+                    myPresenceRef.onDisconnect().remove();
+                }
+            });
+        }
+
+        // Fungsi Penanganan Tombol Back Fisik Android
+        function onBackButton(e) {
+            e.preventDefault(); 
+            const chatBoxEl = document.getElementById('chat-box');
+            const settingsScreenEl = document.getElementById('settings-screen');
+
+            if (chatBoxEl.style.display === 'flex') {
+                chatBoxEl.style.display = 'none';
+            } else if (settingsScreenEl.style.display === 'flex') {
+                document.getElementById('btn-save-settings').click(); 
+            } else if (gameActive) {
+                // Saat game berjalan, abaikan atau sesuaikan jika butuh pause
+            } else {
+                navigator.app.exitApp(); // Keluar aplikasi jika di Main Menu
+            }
+        }
+
+        onlineRef.on("value", (snapshot) => {
+            const count = snapshot.numChildren() || 0;
+            onlineIndicator.innerText = `(${count} Online)`;
+        });
+
+        const loadingScreen = document.getElementById('loading-screen');
+        const btnSkip = document.getElementById('btn-skip');
+        const menuAudio = new Audio('https://cdn.yupra.my.id/yp/d5rs4ulu.mp3');
+        menuAudio.loop = true;
+        const jumpAudio = new Audio('https://cdn.yupra.my.id/yp/f91p8q7d.mp3');
+        const fireAudio = new Audio('https://cdn.yupra.my.id/yp/znxdsyld.mp3');
+        const coinAudio = new Audio('https://cdn.yupra.my.id/yp/s2zcdh8k.mp3'); 
+        const bombAudio = new Audio('https://cdn.yupra.my.id/yp/7r0t9l4p.mp3'); 
+
+        const btnSettings = document.getElementById('btn-settings');
+        const settingsScreen = document.getElementById('settings-screen');
+        const btnSaveSettings = document.getElementById('btn-save-settings');
+        const btnResetSettings = document.getElementById('btn-reset-settings');
+        
+        const setVolume = document.getElementById('set-volume');
+        const setLives = document.getElementById('set-lives');
+        const setPlayerSpeed = document.getElementById('set-player-speed');
+        const setSpeed = document.getElementById('set-speed');
+        const setJump = document.getElementById('set-jump');
+        const setRange = document.getElementById('set-range');
+        const setControlSize = document.getElementById('set-control-size');
+        const setAutofire = document.getElementById('set-autofire');
+        const setGlow = document.getElementById('set-glow');
+        
+        const lblVolume = document.getElementById('lbl-volume');
+        const lblPlayerSpeed = document.getElementById('lbl-player-speed');
+        const lblSpeed = document.getElementById('lbl-speed');
+        const lblJump = document.getElementById('lbl-jump');
+        const lblRange = document.getElementById('lbl-range');
+
+        let maxLives = 3;
+        let baseObstacleSpeed = 3.5;
+        let baseJumpForce = 7.5;
+        let basePlayerSpeed = 8;
+        let maxFireballRange = 300; 
+        let gameVolume = 1;
+        let isAutofire = false;
+        let autoFireInterval = null;
+        let isGlowEnabled = true;
+        let facingDirection = 1;
+
+        function hideLoading() { 
+            loadingScreen.style.display = 'none'; 
+            menuAudio.play().catch(e => {});
+        }
+        setTimeout(hideLoading, 4000);
+        btnSkip.addEventListener('click', hideLoading);
+
+        const container = document.getElementById('game-container');
+        const bg = document.getElementById('background');
+        const character = document.getElementById('character');
+        const obstacle = document.getElementById('obstacle');
+        const winItemEl = document.getElementById('win-item');
+        const mainMenu = document.getElementById('main-menu');
+        const winScreen = document.getElementById('win-screen');
+        const scoreElement = document.getElementById('score');
+        const jumpCounterEl = document.getElementById('jump-counter');
+        const uiLayer = document.getElementById('ui-layer');
+        const heartContainer = document.getElementById('hearts');
+        const controlsPanel = document.getElementById('controls');
+        const btnStart = document.getElementById('btn-start');
+        const btnRestartWin = document.getElementById('btn-restart-win');
+        const btnMenuWin = document.getElementById('btn-menu-win');
+        const gameOverScreen = document.getElementById('game-over-screen');
+        const btnRetry = document.getElementById('btn-retry');
+        const btnMenuLose = document.getElementById('btn-menu-lose');
+
+        const runImages = ['https://cdn.yupra.my.id/yp/or8a0s4t.png', 'https://cdn.yupra.my.id/yp/qrvdpfjy.png', 'https://cdn.yupra.my.id/yp/6gj1u72q.png'];
+        let runIndex = 0;
+        const imgLempar = 'https://cdn.yupra.my.id/yp/e1qvzxeg.png';
+        const gameAudio = new Audio('https://cdn.yupra.my.id/yp/na0fef2y.mp3');
+        gameAudio.loop = true;
+        const gameOverAudio = new Audio('https://cdn.yupra.my.id/yp/0m5gpq6q.mp3');
+        
+        let gameActive = false, isDying = false, bgPosition = 0, score = 0, jumpCount = 0, isJumping = false, lives = 3, invulnerable = false, jumpVelocity = 0, characterBottom = 15, fireballs = [], coins = [], obstacleRight = -100, obstacleSpeed = 3.5;
+        let winItemSpawned = false;
+        let winItemRight = -150;
+        const gravity = 0.55;
+        let isMovingLeft = false, isMovingRight = false;
+        let fallingBombs = [];
+
+        setInterval(() => {
+            if (gameActive && !isJumping && !character.classList.contains('attack-anim') && !isDying) {
+                runIndex = (isMovingLeft || isMovingRight) ? (runIndex + 1) % runImages.length : 2;
+                character.src = runImages[runIndex];
+            }
+        }, 150);
+
+        function spawnCoin() {
+            if (!gameActive) return;
+            const coin = document.createElement('div');
+            coin.classList.add('coin');
+            coin.style.right = '-50px';
+            coin.style.bottom = (Math.random() * (45 - 20) + 20) + '%';
+            container.appendChild(coin);
+            coins.push({ element: coin, right: -50, collected: false });
+        }
+        setInterval(spawnCoin, 2200);
+
+        function spawnFallingBomb() {
+            if (!gameActive || isDying || winItemSpawned) return;
+            const bombEl = document.createElement('img');
+            bombEl.src = 'https://cdn.yupra.my.id/yp/26bb2daq.png';
+            bombEl.style.position = 'absolute';
+            bombEl.style.width = '45px';
+            bombEl.style.height = '45px';
+            bombEl.style.zIndex = '3';
+            if (isGlowEnabled) bombEl.style.filter = "drop-shadow(0 0 8px #ff3300)";
+            
+            const randomLeft = Math.random() * (container.clientWidth * 0.7) + (container.clientWidth * 0.15);
+            bombEl.style.left = randomLeft + 'px';
+            bombEl.style.top = '-50px';
+            container.appendChild(bombEl);
+            
+            fallingBombs.push({
+                element: bombEl,
+                x: randomLeft,
+                y: -50,
+                isExploded: false
+            });
+        }
+        setInterval(spawnFallingBomb, 3500);
+
+        function trackJump() {
+            if (gameActive && !isDying && !winItemSpawned) {
+                jumpCount++;
+                jumpCountEl = jumpCounterEl;
+                jumpCounterEl.innerText = jumpCount;
+                if (jumpCount >= 20) {
+                    winItemSpawned = true;
+                    winItemEl.style.display = 'block';
+                }
+            }
+        }
+
+        function gameLoop() {
+            if (!gameActive) { if (!isDying) bgPosition -= 1.5; } 
+            else {
+                if (isMovingRight && !isDying) bgPosition -= basePlayerSpeed;
+                if (isMovingLeft && !isDying) bgPosition += basePlayerSpeed;
+                
+                let currentObsSpeed = obstacleSpeed + (isMovingRight ? (basePlayerSpeed / 2) : (isMovingLeft ? -(basePlayerSpeed / 4) : 0));
+
+                if (!winItemSpawned) {
+                    obstacleRight += currentObsSpeed;
+                    if (obstacleRight > container.clientWidth + 50) { 
+                        obstacleRight = -(Math.random() * 500 + 100); 
+                        score++; 
+                        scoreElement.innerText = score; 
+                        if(score % 5 === 0) obstacleSpeed += 0.3; 
+                    }
+                    obstacle.style.right = obstacleRight + 'px';
+                } else {
+                    obstacle.style.right = '-1000px'; 
+                    winItemRight += currentObsSpeed;
+                    winItemEl.style.right = winItemRight + 'px';
+                    const charRect = character.getBoundingClientRect();
+                    const winRect = winItemEl.getBoundingClientRect();
+                    if (charRect.left < winRect.right && charRect.right > winRect.left && charRect.bottom > winRect.top && charRect.top < winRect.bottom) {
+                        stopAutoFire();
+                        gameActive = false;
+                        gameAudio.pause();
+                        document.getElementById('win-score').innerText = score;
+                        document.getElementById('win-lives').innerHTML = Array(lives).fill('<span class="heart">❤️</span>').join('');
+                        winScreen.style.display = 'flex';
+                        controlsPanel.style.display = 'none'; 
+                        uiLayer.style.display = 'none'; 
+                        menuAudio.play();
+                    }
+                }
+                
+                coins.forEach((coin, index) => {
+                    if (coin.collected) return;
+                    coin.right += 4;
+                    coin.element.style.right = coin.right + 'px';
+                    const charRect = character.getBoundingClientRect();
+                    const coinRect = coin.element.getBoundingClientRect();
+                    if (charRect.left < coinRect.right && charRect.right > coinRect.left && charRect.bottom > coinRect.top && charRect.top < coinRect.bottom) {
+                        coin.collected = true;
+                        coin.element.classList.add('coin-collected');
+                        score += 5; scoreElement.innerText = score;
+                        coinAudio.currentTime = 0; 
+                        coinAudio.play().catch(e => {}); 
+                        setTimeout(() => { coin.element.remove(); coins.splice(index, 1); }, 300);
+                    } else if (coin.right > container.clientWidth) {
+                        coin.element.remove(); coins.splice(index, 1);
+                    }
+                });
+
+                for (let i = fallingBombs.length - 1; i >= 0; i--) {
+                    let b = fallingBombs[i];
+                    if (b.isExploded) continue;
+                    
+                    const groundY = container.clientHeight * 0.85 - 45; 
+                    
+                    if (b.y < groundY) {
+                        b.y += 4.5; 
+                        if (b.y > groundY) b.y = groundY;
+                    } else {
+                        if (isMovingRight && !isDying) b.x -= basePlayerSpeed;
+                        if (isMovingLeft && !isDying) b.x += basePlayerSpeed;
+                        
+                        if (!b.landedTime) b.landedTime = Date.now();
+                        if (Date.now() - b.landedTime > 5000) { 
+                            b.element.remove();
+                            fallingBombs.splice(i, 1);
+                            continue;
+                        }
+                    }
+                    
+                    if (b.x < -100 || b.x > container.clientWidth + 100) {
+                        b.element.remove();
+                        fallingBombs.splice(i, 1);
+                        continue;
+                    }
+                    
+                    b.element.style.left = b.x + 'px';
+                    b.element.style.top = b.y + 'px';
+                    
+                    if (!isDying && !invulnerable) {
+                        const charRect = character.getBoundingClientRect();
+                        const bombRect = b.element.getBoundingClientRect();
+                        
+                        if (charRect.left < bombRect.right - 10 && 
+                            charRect.right > bombRect.left + 10 && 
+                            charRect.bottom > bombRect.top + 10 && 
+                            charRect.top < bombRect.bottom - 10) {
+                            
+                            b.isExploded = true;
+                            b.element.src = 'https://cdn.yupra.my.id/yp/67sqknnn.png'; 
+                            b.element.style.transform = 'scale(1.6)';
+                            b.element.style.filter = 'none';
+                            
+                            bombAudio.currentTime = 0;
+                            bombAudio.play().catch(e => {});
+                            
+                            lives--; 
+                            updateHearts();
+                            
+                            if (lives > 0) {
+                                invulnerable = true; 
+                                character.style.opacity = '0.5';
+                                setTimeout(() => { invulnerable = false; character.style.opacity = '1'; }, 1000);
+                            } else {
+                                stopAutoFire();
+                                gameActive = false; 
+                                isDying = true; 
+                                gameAudio.pause(); 
+                                character.classList.add('dead-anim');
+                                gameOverAudio.currentTime = 0;
+                                gameOverAudio.play();
+                                setTimeout(() => { gameOverScreen.style.display='flex'; controlsPanel.style.display='none'; uiLayer.style.display='none'; menuAudio.play(); }, 1000);
+                            }
+                            
+                            let targetEl = b.element;
+                            setTimeout(() => { targetEl.remove(); }, 400);
+                            fallingBombs.splice(i, 1);
+                        }
+                    }
+                }
+
+                if (!isDying) character.style.left = '15%';
+
+                for (let i = fireballs.length - 1; i >= 0; i--) {
+                    let fb = fireballs[i]; 
+                    fb.x += (12 * fb.dir); 
+                    fb.element.style.left = fb.x + 'px';
+                    
+                    if (Math.abs(fb.x - fb.startX) > maxFireballRange || fb.x < -50 || fb.x > container.clientWidth + 50) { 
+                        fb.element.remove(); 
+                        fireballs.splice(i, 1); 
+                        continue; 
+                    }
+                    
+                    const fbRect = fb.element.getBoundingClientRect(), obsRect = obstacle.getBoundingClientRect();
+                    if (fbRect.right > obsRect.left + 10 && fbRect.left < obsRect.right && fbRect.bottom > obsRect.top && fbRect.top < obsRect.bottom) {
+                        createExplosion(obsRect.left - container.getBoundingClientRect().left + 30, obsRect.top - container.getBoundingClientRect().top + 30);
+                        obstacleRight = -(Math.random() * 500 + 100); 
+                        score += 2; scoreElement.innerText = score; fb.element.remove(); fireballs.splice(i, 1);
+                        continue;
+                    }
+                }
+                checkCollision();
+            }
+            bg.style.backgroundPosition = `${bgPosition}px 0`;
+            if (isJumping) { jumpVelocity -= gravity; characterBottom += jumpVelocity; if (characterBottom <= 15) { characterBottom = 15; isJumping = false; } character.style.bottom = characterBottom + '%'; }
+            requestAnimationFrame(gameLoop);
+        }
+
+        function serang() {
+            if (!gameActive || isDying) return;
+            fireAudio.currentTime = 0; fireAudio.play();
+            
+            character.src = imgLempar; 
+            character.classList.add('attack-anim');
+            setTimeout(() => { 
+                character.classList.remove('attack-anim'); 
+                if(!isDying) character.src = runImages[2]; 
+            }, 300);
+            
+            const fb = document.createElement('div'); 
+            fb.classList.add('fireball');
+            const rect = character.getBoundingClientRect();
+            const containerRect = container.getBoundingClientRect();
+            
+            let startX;
+            if (facingDirection === 1) {
+                startX = rect.right - containerRect.left;
+                fb.style.transform = 'scaleX(1)';
+            } else {
+                startX = rect.left - containerRect.left - 40;
+                fb.style.transform = 'scaleX(-1)';
+            }
+            
+            fb.style.left = startX + 'px'; 
+            fb.style.top = (rect.top - containerRect.top + 45) + 'px';
+            container.appendChild(fb); 
+            
+            fireballs.push({ 
+                element: fb, 
+                x: startX, 
+                startX: startX, 
+                dir: facingDirection 
+            });
+        }
+
+        function startAutoFire() {
+            stopAutoFire();
+            if (isAutofire && gameActive) {
+                autoFireInterval = setInterval(() => {
+                    if (gameActive && !isDying) serang();
+                }, 700);
+            }
+        }
+
+        function stopAutoFire() {
+            if (autoFireInterval) {
+                clearInterval(autoFireInterval);
+                autoFireInterval = null;
+            }
+        }
+
+        function createExplosion(x, y) {
+            const exp = document.createElement('div'); exp.classList.add('explosion');
+            exp.style.left = x + 'px'; exp.style.top = y + 'px'; container.appendChild(exp);
+            setTimeout(() => exp.remove(), 300);
+        }
+
+        function checkCollision() {
+            if (isDying || invulnerable) return;
+            const charRect = character.getBoundingClientRect(), obsRect = obstacle.getBoundingClientRect();
+            if (charRect.left < obsRect.right - 25 && charRect.right > obsRect.left + 25 && charRect.bottom > obsRect.top + 20) {
+                lives--; updateHearts();
+                if (lives > 0) {
+                    invulnerable = true; character.style.opacity = '0.5';
+                    setTimeout(() => { invulnerable = false; character.style.opacity = '1'; }, 1000);
+                    obstacleRight = -(Math.random() * 500 + 100);
+                } else {
+                    stopAutoFire();
+                    gameActive = false; isDying = true; gameAudio.pause(); character.classList.add('dead-anim');
+                    gameOverAudio.currentTime = 0;
+                    gameOverAudio.play();
+                    setTimeout(() => { gameOverScreen.style.display='flex'; controlsPanel.style.display='none'; uiLayer.style.display='none'; menuAudio.play(); }, 1000);
+                }
+            }
+        }
+
+        function updateHearts() { heartContainer.innerHTML = Array(lives).fill('<span class="heart">❤️</span>').join(''); }
+
+        const btnChatToggle = document.getElementById('btn-chat-toggle');
+        const chatBox = document.getElementById('chat-box');
+
+        function startGame() {
+            menuAudio.pause(); 
+            fireballs.forEach(fb => fb.element.remove()); fireballs = []; 
+            coins.forEach(c => c.element.remove()); coins = []; 
+            fallingBombs.forEach(b => b.element.remove()); fallingBombs = []; 
+            lives = maxLives; updateHearts(); 
+            facingDirection = 1;
+            character.style.transform = 'scaleX(1)';
+            character.classList.remove('dead-anim'); character.src = runImages[2];
+            mainMenu.style.display = 'none'; 
+            winScreen.style.display = 'none';
+            controlsPanel.style.display = 'flex'; 
+
+            btnChatToggle.style.display = 'none';
+            chatBox.style.display = 'none';
+
+            score = 0; scoreElement.innerText = score;
+            jumpCount = 0; jumpCounterEl.innerText = jumpCount;
+            uiLayer.style.display = 'block';
+            obstacleRight = -(Math.random() * 500 + 100); 
+            obstacleSpeed = baseObstacleSpeed; 
+            winItemSpawned = false;
+            winItemRight = -150;
+            winItemEl.style.display = 'none';
+            gameActive = true; isDying = false; gameAudio.play();
+            startAutoFire();
+        }
+
+        btnStart.addEventListener('click', startGame);
+        btnRestartWin.addEventListener('click', startGame);
+        btnRetry.addEventListener('click', ()=>{ gameOverScreen.style.display='none'; startGame(); });
+        
+        btnMenuLose.addEventListener('click', ()=>{ gameOverScreen.style.display='none'; mainMenu.style.display='flex'; btnChatToggle.style.display = 'flex'; });
+        btnMenuWin.addEventListener('click', ()=>{ winScreen.style.display='none'; mainMenu.style.display='flex'; btnChatToggle.style.display = 'flex'; });
+
+        const btnKiri = document.getElementById('btn-kiri');
+        const btnKanan = document.getElementById('btn-kanan');
+        const btnLompat = document.getElementById('btn-lompat');
+        const btnSerang = document.getElementById('btn-serang');
+
+        const moveLeftStart = (e) => { e.preventDefault(); isMovingLeft = true; facingDirection = -1; character.style.transform = 'scaleX(-1)'; };
+        const moveLeftEnd = (e) => { e.preventDefault(); isMovingLeft = false; };
+        const moveRightStart = (e) => { e.preventDefault(); isMovingRight = true; facingDirection = 1; character.style.transform = 'scaleX(1)'; };
+        const moveRightEnd = (e) => { e.preventDefault(); isMovingRight = false; };
+
+        btnKiri.addEventListener('mousedown', moveLeftStart); btnKiri.addEventListener('mouseup', moveLeftEnd); btnKiri.addEventListener('touchstart', moveLeftStart); btnKiri.addEventListener('touchend', moveLeftEnd);
+        btnKanan.addEventListener('mousedown', moveRightStart); btnKanan.addEventListener('mouseup', moveRightEnd); btnKanan.addEventListener('touchstart', moveRightStart); btnKanan.addEventListener('touchend', moveRightEnd);
+        btnLompat.addEventListener('click', () => { if (!isJumping && gameActive) { isJumping = true; jumpVelocity = baseJumpForce; jumpAudio.play(); trackJump(); } }); 
+        btnSerang.addEventListener('click', () => { serang(); });
+
+        let wasGameActiveBeforeSettings = false;
+        const allAudios = [menuAudio, jumpAudio, fireAudio, coinAudio, gameAudio, gameOverAudio, bombAudio]; 
+
+        function applyVolume(vol) {
+            gameVolume = vol;
+            allAudios.forEach(audio => { audio.volume = vol; });
+            lblVolume.innerText = `🔊 Volume Game: ${Math.round(vol * 100)}%`;
+        }
+
+        setVolume.addEventListener('input', (e) => {
+            applyVolume(parseFloat(e.target.value));
+        });
+
+        setPlayerSpeed.addEventListener('input', (e) => {
+            let pSpeedVal = parseInt(e.target.value);
+            let pSpeedText = "Normal";
+            if(pSpeedVal < 8) pSpeedText = "Lambat";
+            if(pSpeedVal > 8) pSpeedText = "Cepat ⚡";
+            lblPlayerSpeed.innerText = `🏃 Kecepatan Karakter: ${pSpeedText} (${pSpeedVal})`;
+        });
+
+        setSpeed.addEventListener('input', (e) => {
+            let speedVal = parseFloat(e.target.value);
+            let speedText = "Normal";
+            if(speedVal < 3) speedText = "Lambat";
+            if(speedVal > 4.5) speedText = "Cepat 🔥";
+            lblSpeed.innerText = `🏃 Kecepatan Awal Musuh: ${speedText} (${speedVal})`;
+        });
+
+        setJump.addEventListener('input', (e) => {
+            let jumpVal = parseFloat(e.target.value);
+            let jumpText = "Normal";
+            if(jumpVal < 7) jumpText = "Rendah";
+            if(jumpVal > 8) jumpText = "Tinggi ✨";
+            lblJump.innerText = `🦘 Kekuatan Lompatan: ${jumpText} (${jumpVal})`;
+        });
+
+        setRange.addEventListener('input', (e) => {
+            let rangeVal = parseInt(e.target.value);
+            let rangeText = "Normal";
+            if(rangeVal < 300) rangeText = "Dekat";
+            if(rangeVal > 300) rangeText = "Jauh 🏹";
+            lblRange.innerText = `📏 Jarak Jangkauan Tembak: ${rangeText} (${rangeVal}px)`;
+        });
+
+        btnSettings.addEventListener('click', () => {
+            wasGameActiveBeforeSettings = gameActive;
+            if (gameActive) {
+                stopAutoFire();
+                gameActive = false;
+                gameAudio.pause();
+            }
+            settingsScreen.style.display = 'flex';
+        });
+
+        btnSaveSettings.addEventListener('click', () => {
+            settingsScreen.style.display = 'none';
+            
+            applyVolume(parseFloat(setVolume.value));
+            maxLives = parseInt(setLives.value);
+            basePlayerSpeed = parseInt(setPlayerSpeed.value);
+            baseObstacleSpeed = parseFloat(setSpeed.value);
+            baseJumpForce = parseFloat(setJump.value);
+            maxFireballRange = parseInt(setRange.value);
+            isAutofire = (setAutofire.value === 'on');
+            isGlowEnabled = (setGlow.value === 'on');
+
+            const controlSize = setControlSize.value;
+            document.querySelectorAll('.btn').forEach(btn => {
+                if(controlSize === 'small') {
+                    btn.style.padding = '10px 10px';
+                    btn.style.fontSize = '14px';
+                } else if(controlSize === 'large') {
+                    btn.style.padding = '20px 20px';
+                    btn.style.fontSize = '18px';
+                } else {
+                    btn.style.padding = '15px 15px';
+                    btn.style.fontSize = '16px';
+                }
+            });
+
+            if (isGlowEnabled) {
+                container.style.boxShadow = "0 0 15px #00ffcc";
+                container.style.border = "2px solid #00ffcc";
+                character.style.filter = "drop-shadow(0 0 5px rgba(0, 255, 204, 0.5))";
+                obstacle.style.filter = "drop-shadow(0 0 5px rgba(255, 0, 85, 0.5))";
+                winItemEl.style.filter = "drop-shadow(0 0 15px #00ffcc)";
+            } else {
+                container.style.boxShadow = "none";
+                container.style.border = "2px solid #555";
+                character.style.filter = "none";
+                obstacle.style.filter = "none";
+                winItemEl.style.filter = "none";
+            }
+
+            document.querySelectorAll('#game-container img[src*="26bb2daq"]').forEach(b => {
+                b.style.filter = isGlowEnabled ? "drop-shadow(0 0 8px #ff3300)" : "none";
+            });
+
+            if (wasGameActiveBeforeSettings && !isDying) {
+                gameActive = true;
+                gameAudio.play().catch(e => {});
+                obstacleSpeed = baseObstacleSpeed;
+                updateHearts();
+                startAutoFire();
+            } else if (mainMenu.style.display === 'none' && gameOverScreen.style.display === 'none' && winScreen.style.display === 'none') {
+                updateHearts();
+            }
+        });
+
+        btnResetSettings.addEventListener('click', () => {
+            setVolume.value = 1;
+            setLives.value = "3";
+            setPlayerSpeed.value = 8;
+            setSpeed.value = 3.5;
+            setJump.value = 7.5;
+            setRange.value = 300;
+            setControlSize.value = "normal";
+            setAutofire.value = "off";
+            setGlow.value = "on";
+            
+            setVolume.dispatchEvent(new Event('input'));
+            setPlayerSpeed.dispatchEvent(new Event('input'));
+            setSpeed.dispatchEvent(new Event('input'));
+            setJump.dispatchEvent(new Event('input'));
+            setRange.dispatchEvent(new Event('input'));
+        });
+
+        const closeChat = document.getElementById('close-chat');
+        const chatInput = document.getElementById('chat-input');
+        const btnSendChat = document.getElementById('btn-send-chat');
+        const chatMessages = document.getElementById('chat-messages');
+        const chatUsername = document.getElementById('chat-username');
+
+        if(!localStorage.getItem('chat_username')) {
+            localStorage.setItem('chat_username', 'User_' + Math.floor(Math.random() * 9000 + 1000));
+        }
+        chatUsername.value = localStorage.getItem('chat_username');
+
+        chatUsername.addEventListener('change', () => {
+            localStorage.setItem('chat_username', chatUsername.value.trim() || 'Anonymous');
+        });
+
+        btnChatToggle.addEventListener('click', () => {
+            if(chatBox.style.display === 'none' || chatBox.style.display === '') {
+                chatBox.style.display = 'flex';
+                chatMessages.scrollTop = chatMessages.scrollHeight;
+            } else {
+                chatBox.style.display = 'none';
+            }
+        });
+
+        closeChat.addEventListener('click', () => {
+            chatBox.style.display = 'none';
+        });
+
+        function sendChatMessage() {
+            const text = chatInput.value.trim();
+            const name = chatUsername.value.trim() || 'Anonymous';
+            if(text === '') return;
+
+            chatDb.push({
+                username: name,
+                message: text,
+                timestamp: firebase.database.ServerValue.TIMESTAMP
+            });
+            chatInput.value = '';
+        }
+
+        btnSendChat.addEventListener('click', sendChatMessage);
+        chatInput.addEventListener('keydown', (e) => {
+            if(e.key === 'Enter') sendChatMessage();
+        });
+
+        chatDb.limitToLast(50).on('child_added', (snapshot) => {
+            const data = snapshot.val();
+            if(data) {
+                const msgEl = document.createElement('div');
+                msgEl.classList.add('msg-bubble');
+                msgEl.innerHTML = `<strong style="color: #00ffcc;">${escapeHTML(data.username)}:</strong> <span style="color: #fff; word-break: break-all;">${escapeHTML(data.message)}</span>`;
+                chatMessages.appendChild(msgEl);
+                chatMessages.scrollTop = chatMessages.scrollHeight;
+            }
+        });
+
+        function escapeHTML(str) {
+            return str.replace(/[&<>'"]/g, 
+                tag => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;' }[tag] || tag)
+            );
+        }
+        
+        gameLoop();
+    </script>
+</body>
+</html>
